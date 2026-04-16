@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
+  <rect width="100" height="100" rx="18" fill="#06090f"/>
+  <g transform="translate(50,55)">
+    <polygon points="0,-44 -4,-17 4,-17" fill="#e8c36a" opacity="0.8"/>
+    <polygon points="-31,-31 -11,-17 -17,-11" fill="#e8c36a" opacity="0.65"/>
+    <polygon points="31,-31 17,-11 11,-17" fill="#e8c36a" opacity="0.65"/>
+    <polygon points="-44,0 -17,-8 -17,8" fill="#c9922a" opacity="0.55"/>
+    <polygon points="44,0 17,8 17,-8" fill="#c9922a" opacity="0.55"/>
+    <polygon points="-39,-23 -14,-14 -9,-20" fill="#c9922a" opacity="0.5"/>
+    <polygon points="39,-23 9,-20 14,-14" fill="#c9922a" opacity="0.5"/>
+    <line x1="-46" y1="15" x2="46" y2="15" stroke="#c9922a" stroke-width="1.2" opacity="0.6"/>
+    <path d="M-32,15 A32,32 0 0,1 32,15Z" fill="#8b1a1a" opacity="0.95"/>
+    <path d="M-32,15 A32,32 0 0,1 32,15Z" fill="none" stroke="#e8c36a" stroke-width="1.4" opacity="0.8"/>
+    <path d="M-18,15 A18,18 0 0,1 18,15Z" fill="#c9922a" opacity="0.2"/>
+    <path d="M-8,15 A8,8 0 0,1 8,15Z" fill="#e8c36a" opacity="0.15"/>
+  </g>
+</svg>
