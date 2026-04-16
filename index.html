@@ -1,0 +1,683 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Bakumatsu Japan — 幕末日本</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.8.5/d3.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/topojson/3.0.2/topojson.min.js"></script>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Noto+Serif+JP:wght@300;400;700&family=Crimson+Pro:ital,wght@0,300;0,400;0,600;1,300;1,400&family=Noto+Sans+JP:wght@300;400&display=swap');
+:root{
+  --ink:#1a1008;--parchment:#f5ead4;--pd:#e8d5b0;
+  --red:#8b1a1a;--gold:#c9922a;--gl:#e8c36a;--muted:#6b5a3e;
+  --pbg:rgba(245,234,212,0.97)
+}
+*{margin:0;padding:0;box-sizing:border-box}
+html,body{height:100%;overflow:hidden}
+body{background:#06090f;font-family:'Crimson Pro','Noto Serif JP',serif;color:var(--ink)}
+
+#hdr{position:fixed;top:0;left:0;right:0;z-index:100;
+  background:linear-gradient(to bottom,rgba(6,9,15,.97),rgba(6,9,15,.7));
+  padding:9px 22px;display:flex;align-items:center;justify-content:space-between;
+  border-bottom:1px solid rgba(201,146,42,.22)}
+#hdr h1{font-family:'Noto Serif JP',serif;color:var(--gl);font-size:1rem;font-weight:300;letter-spacing:.15em}
+.sub{color:rgba(201,146,42,.5);font-size:.65rem;letter-spacing:.3em;text-transform:uppercase}
+#era{background:var(--red);color:var(--gl);padding:3px 12px;font-size:.65rem;letter-spacing:.2em;border:1px solid rgba(201,146,42,.3)}
+
+#wrap{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;
+  background:radial-gradient(ellipse at 48% 55%,#0c1420 0%,#04070b 100%)}
+#map-hold{position:relative;margin-top:36px;cursor:grab}
+#map-hold:active{cursor:grabbing}
+#svg{display:block}
+
+/* Zoom controls */
+#zoom-ctrl{position:fixed;top:52px;right:12px;z-index:100;display:flex;flex-direction:column;gap:4px}
+.zc-btn{width:30px;height:30px;background:rgba(6,9,15,.9);border:1px solid rgba(201,146,42,.28);
+  color:var(--gold);font-size:1.1rem;cursor:pointer;display:flex;align-items:center;justify-content:center;
+  transition:background .2s;font-family:'Crimson Pro',serif;line-height:1;user-select:none}
+.zc-btn:hover{background:rgba(201,146,42,.1)}
+#zoom-hint{position:fixed;bottom:90px;left:50%;transform:translateX(-50%);
+  color:rgba(201,146,42,.35);font-size:.58rem;letter-spacing:.2em;font-family:'Crimson Pro',serif;
+  pointer-events:none;z-index:90;white-space:nowrap}
+
+.sea-wave{fill:none;stroke:rgba(22,55,110,.22);stroke-width:.6}
+
+.domain-path{cursor:pointer;stroke-linejoin:round;stroke-linecap:round;
+  transition:filter .15s ease,stroke .15s ease,stroke-width .15s ease}
+.domain-path:hover{filter:brightness(2.0) saturate(1.4);
+  stroke:var(--gl) !important;stroke-width:1.0 !important}
+.domain-path.active{filter:brightness(2.3) saturate(1.6);
+  stroke:var(--gl) !important;stroke-width:1.4 !important}
+
+.city-dot{fill:var(--gold);pointer-events:none;
+  filter:drop-shadow(0 0 3px rgba(201,146,42,.9))}
+.city-lbl{fill:rgba(232,195,106,.85);font-family:'Noto Sans JP',sans-serif;
+  font-size:6px;pointer-events:none}
+.dom-lbl{fill:rgba(232,195,106,.4);font-family:'Noto Serif JP',serif;
+  font-size:5.5px;pointer-events:none;text-anchor:middle}
+
+#tl{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);z-index:150;
+  background:rgba(6,9,15,.93);border:1px solid rgba(201,146,42,.28);
+  padding:12px 22px 10px;min-width:min(540px,93vw);text-align:center}
+#tl-title{color:rgba(201,146,42,.48);font-size:.57rem;letter-spacing:.28em;text-transform:uppercase;margin-bottom:6px}
+#tl-event{color:var(--gl);font-size:.81rem;font-style:italic;margin-bottom:10px;min-height:1.2em}
+#sl-wrap{display:flex;align-items:center;gap:11px;width:100%}
+#yr-lbl{color:var(--gl);font-family:'Noto Serif JP',serif;font-size:.98rem;width:44px;text-align:left;flex-shrink:0}
+#slider{flex:1;min-width:0;-webkit-appearance:none;appearance:none;height:2px;
+  background:rgba(201,146,42,.25);border-radius:2px;outline:none;cursor:pointer}
+#slider::-webkit-slider-thumb{-webkit-appearance:none;width:13px;height:13px;border-radius:50%;
+  background:var(--gl);border:2px solid var(--ink);cursor:pointer;box-shadow:0 0 6px rgba(232,195,106,.6)}
+#yr-end{color:rgba(201,146,42,.45);font-size:.82rem;width:44px;text-align:right;flex-shrink:0;font-family:'Noto Serif JP',serif}
+#play-btn{background:none;border:1px solid rgba(201,146,42,.38);color:var(--gold);
+  padding:2px 9px;cursor:pointer;font-size:.72rem;font-family:'Crimson Pro',serif;transition:background .2s;white-space:nowrap}
+#play-btn:hover{background:rgba(201,146,42,.1)}
+
+#leg{position:fixed;top:52px;left:12px;background:rgba(6,9,15,.9);
+  border:1px solid rgba(201,146,42,.22);padding:11px 14px;z-index:100}
+#leg h4{color:rgba(201,146,42,.6);font-size:.56rem;letter-spacing:.25em;text-transform:uppercase;margin-bottom:8px}
+.li{display:flex;align-items:center;gap:6px;margin-bottom:4px;font-size:.69rem;
+  color:rgba(232,195,106,.6);font-family:'Crimson Pro',serif}
+.ls{width:9px;height:9px;border-radius:1px;flex-shrink:0}
+
+#tip{position:fixed;background:rgba(6,9,15,.94);border:1px solid rgba(201,146,42,.4);
+  padding:4px 10px;color:var(--gl);font-size:.76rem;pointer-events:none;opacity:0;
+  transition:opacity .1s;z-index:300;font-family:'Noto Serif JP',serif;white-space:nowrap}
+#tip.on{opacity:1}
+
+#panel{position:fixed;top:0;right:0;width:348px;height:100vh;background:var(--pbg);
+  border-left:1px solid rgba(139,26,26,.28);transform:translateX(100%);
+  transition:transform .38s cubic-bezier(.16,1,.3,1);z-index:200;overflow-y:auto;
+  box-shadow:-8px 0 40px rgba(0,0,0,.6)}
+#panel.open{transform:translateX(0)}
+#pcl{position:absolute;top:12px;right:12px;background:none;border:none;
+  font-size:1.2rem;color:var(--muted);cursor:pointer;transition:color .2s;z-index:1}
+#pcl:hover{color:var(--red)}
+#pcrest{width:100%;background:var(--ink);padding:34px 18px 24px;
+  display:flex;flex-direction:column;align-items:center;border-bottom:2px solid var(--gold)}
+#pcrest svg{width:84px;height:84px;margin-bottom:12px}
+#pcjp{font-family:'Noto Serif JP',serif;font-size:1.65rem;color:var(--gl);font-weight:300;letter-spacing:.1em}
+#pcen{font-family:'Crimson Pro',serif;font-size:.72rem;letter-spacing:.25em;
+  color:rgba(201,146,42,.52);text-transform:uppercase;margin-top:3px}
+#pbody{padding:18px 21px}
+.ps{margin-bottom:18px}
+.ps h3{font-family:'Crimson Pro',serif;font-size:.6rem;letter-spacing:.28em;text-transform:uppercase;
+  color:var(--red);border-bottom:1px solid rgba(139,26,26,.18);padding-bottom:4px;margin-bottom:7px}
+.ps p{font-size:.88rem;line-height:1.72;color:#2a1f12}
+.sb{display:inline-block;padding:2px 10px;font-size:.66rem;letter-spacing:.14em;
+  text-transform:uppercase;font-family:'Crimson Pro',serif;border:1px solid;margin-bottom:7px}
+.si{background:rgba(139,26,26,.09);color:var(--red);border-color:var(--red)}
+.ss{background:rgba(20,30,50,.09);color:#1a2030;border-color:#1a2030}
+.sn{background:rgba(201,146,42,.09);color:var(--gold);border-color:var(--gold)}
+.kf{margin-bottom:6px}
+.kf .kn{font-weight:600;font-size:.86rem;color:var(--ink)}
+.kf .kr{font-size:.76rem;color:var(--muted);font-style:italic}
+#pynote{display:none;margin:0 21px 13px;padding:8px 12px;background:rgba(139,26,26,.07);
+  border-left:3px solid var(--red);font-size:.82rem;color:#3a1a0a;line-height:1.62;font-style:italic}
+#pynote.on{display:block}
+#panel::-webkit-scrollbar{width:3px}
+#panel::-webkit-scrollbar-track{background:var(--pd)}
+#panel::-webkit-scrollbar-thumb{background:var(--gold);border-radius:2px}
+
+#loading{position:fixed;inset:0;background:#06090f;display:flex;align-items:center;
+  justify-content:center;z-index:500;flex-direction:column;gap:14px}
+#loading p{color:var(--gl);font-family:'Noto Serif JP',serif;font-size:.9rem;letter-spacing:.2em;opacity:.7}
+.spin{width:36px;height:36px;border:2px solid rgba(201,146,42,.2);border-top-color:var(--gold);
+  border-radius:50%;animation:spin .8s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+
+body::after{content:'';position:fixed;inset:0;pointer-events:none;z-index:999;opacity:.3;
+  background-image:url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='.05'/%3E%3C/svg%3E")}
+</style>
+</head>
+<body>
+
+<div id="loading"><div class="spin"></div><p>地図を読み込んでいます…</p></div>
+
+<div id="hdr">
+  <div><div class="sub">Historical Atlas · 幕末</div><h1>幕末日本 — Bakumatsu Japan</h1></div>
+  <div style="display:flex;align-items:center;gap:12px">
+    <div id="hdr-year" style="font-family:'Noto Serif JP',serif;color:var(--gl);font-size:1.4rem;font-weight:300;letter-spacing:.1em;opacity:.9">1853</div>
+    <div id="era">1853 – 1868</div>
+  </div>
+</div>
+
+<div id="wrap"><div id="map-hold"><svg id="svg"></svg></div></div>
+
+<!-- Zoom controls -->
+<div id="zoom-ctrl">
+  <button class="zc-btn" id="zin">+</button>
+  <button class="zc-btn" id="zout">−</button>
+  <button class="zc-btn" id="zreset" style="font-size:.6rem;letter-spacing:.05em">⌂</button>
+</div>
+<div id="zoom-hint">Scroll to zoom · Drag to pan</div>
+
+<div id="leg">
+  <h4>Political Alignment</h4>
+  <div class="li"><div class="ls" style="background:#3d0f1a"></div>Pro-Imperial (Sonnō Jōi)</div>
+  <div class="li"><div class="ls" style="background:#0a1e3d"></div>Shogunate Loyalist</div>
+  <div class="li"><div class="ls" style="background:#0f2818"></div>Neutral / Opportunist</div>
+  <div class="li"><div class="ls" style="background:#3d2005"></div>Imperial Capital</div>
+  <div class="li"><div class="ls" style="background:#141428"></div>Frontier / Unassigned</div>
+  <div class="li" style="margin-top:6px;color:rgba(201,146,42,.32);font-size:.6rem;">Click any domain to explore</div>
+</div>
+
+<div id="tip"></div>
+
+<div id="tl">
+  <div id="tl-title">Timeline — 幕末の歴史</div>
+  <div id="tl-event">Perry's "Black Ships" arrive at Uraga — Japan's 220-year seclusion ends</div>
+  <div id="sl-wrap">
+    <input type="range" id="slider" min="1853" max="1868" step="1" value="1853">
+    <button id="play-btn">▶ Play</button>
+  </div>
+</div>
+
+<div id="panel">
+  <button id="pcl">✕</button>
+  <div id="pcrest"><svg id="crest-svg" viewBox="0 0 100 100"></svg>
+    <div id="pcjp"></div><div id="pcen"></div></div>
+  <div id="pynote"></div>
+  <div id="pbody">
+    <div class="ps"><h3>Overview</h3><p id="p-ov"></p></div>
+    <div class="ps"><h3>Political Stance</h3><span id="p-sb" class="sb"></span><p id="p-st"></p></div>
+    <div class="ps"><h3>Culture &amp; Society</h3><p id="p-cu"></p></div>
+    <div class="ps"><h3>Policy on Western Powers</h3><p id="p-po"></p></div>
+    <div class="ps"><h3>Key Historical Figures</h3><div id="p-fi"></div></div>
+    <div class="ps"><h3>Fate at the Meiji Restoration</h3><p id="p-fa"></p></div>
+  </div>
+</div>
+
+<script>
+// ═══════════════════════════════════════════════════════════════
+// DOMAIN → PREFECTURE MAPPING
+// ═══════════════════════════════════════════════════════════════
+const PREF_TO_DOMAIN = {
+  1:'ezo',
+  2:'sendai',3:'sendai',4:'sendai',5:'sendai',6:'sendai',
+  7:'aizu',
+  8:'tokugawa',9:'tokugawa',10:'tokugawa',11:'tokugawa',12:'tokugawa',
+  13:'tokugawa',14:'tokugawa',
+  15:'kaga',16:'kaga',17:'kaga',18:'kaga',
+  19:'tokugawa',20:'tokugawa',21:'tokugawa',22:'tokugawa',23:'tokugawa',
+  24:'kyoto',25:'kyoto',26:'kyoto',27:'kyoto',28:'kyoto',29:'kyoto',30:'kyoto',
+  31:'choshu',32:'choshu',33:'choshu',34:'choshu',35:'choshu',
+  36:'tosa',37:'tosa',38:'tosa',39:'tosa',
+  40:'satsuma',41:'hizen',42:'hizen',43:'satsuma',44:'satsuma',
+  45:'satsuma',46:'satsuma',47:'satsuma',
+};
+
+// Base fill colours per stance
+const STANCE_FILL = {
+  imperial:  '#3d0f1a',
+  shogunate: '#0a1e3d',
+  neutral:   '#0f2818',
+  capital:   '#3d2005',
+  frontier:  '#141428',
+};
+
+const DOMAIN_STYLE = {
+  ezo:      { label:'蝦夷地 Ezo',         clan:'ezo' },
+  sendai:   { label:'仙台藩 Sendai',      clan:'sendai' },
+  aizu:     { label:'会津藩 Aizu',         clan:'aizu' },
+  tokugawa: { label:'江戸幕府 Shogunate',  clan:'tokugawa' },
+  kaga:     { label:'加賀藩 Kaga',         clan:'kaga' },
+  kyoto:    { label:'京都・大坂 Kyoto',    clan:'kyoto' },
+  choshu:   { label:'長州藩 Chōshū',       clan:'choshu' },
+  tosa:     { label:'土佐藩 Tosa',         clan:'tosa' },
+  hizen:    { label:'肥前藩 Hizen',        clan:'hizen' },
+  satsuma:  { label:'薩摩藩 Satsuma',      clan:'satsuma' },
+};
+
+// Per-domain alignment over time
+const DOMAIN_ALIGNMENT = {
+  ezo:      { 1853:'frontier', 1868:'shogunate' },
+  tokugawa: { 1853:'shogunate' },
+  aizu:     { 1853:'shogunate' },
+  sendai:   { 1853:'neutral',  1868:'shogunate' },
+  kaga:     { 1853:'neutral' },
+  kyoto:    { 1853:'capital' },
+  choshu:   { 1853:'neutral',  1858:'imperial', 1864:'shogunate', 1865:'imperial' },
+  tosa:     { 1853:'neutral',  1860:'imperial' },
+  hizen:    { 1853:'neutral',  1867:'imperial' },
+  satsuma:  { 1853:'neutral',  1860:'imperial' },
+};
+
+function getAlignment(domain, year) {
+  const map = DOMAIN_ALIGNMENT[domain];
+  if (!map) return 'neutral';
+  const years = Object.keys(map).map(Number).sort((a,b) => a - b);
+  let stance = 'neutral';
+  for (const y of years) {
+    if (y <= year) stance = map[y];
+    else break;
+  }
+  return stance;
+}
+
+function getDomainFill(domain, year) {
+  return STANCE_FILL[getAlignment(domain, year)] || '#0a0f16';
+}
+
+// ═══════════════════════════════════════════════════════════════
+// TIMELINE DATA
+// ═══════════════════════════════════════════════════════════════
+const TL = {
+  1853:"Perry's \"Black Ships\" arrive at Uraga — Japan's 220-year seclusion is shattered",
+  1854:"Convention of Kanagawa signed — Japan opens ports at Shimoda & Hakodate to American ships",
+  1855:"Nagasaki Naval Training Center established; Shogunate begins cautious Westernization",
+  1856:"Townsend Harris arrives as first U.S. Consul General; treaty pressure intensifies",
+  1857:"Harris Treaty negotiations begin; Emperor Kōmei opposes any treaty without Imperial sanction",
+  1858:"Ansei Treaties signed without Imperial approval — Sonnō Jōi crisis erupts. Ii Naosuke launches the Ansei Purge",
+  1859:"Yoshida Shōin executed in the Ansei Purge — his disciples (Itō, Yamagata) vow revenge",
+  1860:"Sakuradamon Incident: Mito loyalists assassinate Ii Naosuke outside Edo Castle gates",
+  1861:"Richardson Affair precursor events near Yokohama; Tsushima Incident with Russia",
+  1862:"Namamugi Incident: Satsuma samurai kill British merchant Richardson near Yokohama",
+  1863:"Chōshū fires on foreign vessels at Shimonoseki. British bombard Kagoshima. Emperor orders expulsion of foreigners",
+  1864:"Kinmon Incident: Chōshū attacks Kyoto Palace. Allied fleet destroys Shimonoseki batteries. Shinsengumi crushes loyalists at Ikeda-ya",
+  1865:"Western warships anchor off Hyogo demanding Imperial ratification of the Harris Treaties",
+  1866:"Satchō Alliance secretly signed — Satsuma & Chōshū unite against the Shogunate. Punitive expedition against Chōshū fails humiliatingly",
+  1867:"Sakamoto Ryōma proposes Taisei Hōkan. Yoshinobu formally returns authority to the Emperor. Ryōma assassinated in Kyoto",
+  1868:"Battle of Toba-Fushimi opens the Boshin War. Edo Castle surrenders peacefully. Meiji Restoration proclaimed"
+};
+
+const YN = {
+  satsuma:{
+    1862:"The Namamugi Incident — a Satsuma procession kills British merchant Richardson near Yokohama, triggering a diplomatic crisis.",
+    1863:"British warships bombard Kagoshima for 3 days. The destruction converts Satsuma's leaders from jōi idealists into pragmatic modernizers.",
+    1866:"Saigō Takamori and Kido Takayoshi secretly sign the Satchō Alliance — the military pact that will end the Shogunate.",
+    1868:"Satsuma troops lead Imperial forces at Toba-Fushimi. The Boshin War begins in earnest."
+  },
+  choshu:{
+    1859:"Yoshida Shōin, Chōshū's founding intellectual, is executed in Edo. His students vow to complete his revolution.",
+    1863:"Chōshū batteries open fire on American, Dutch and French vessels in the Shimonoseki Strait.",
+    1864:"A combined fleet of 17 Western warships obliterates the Shimonoseki batteries. Chōshū learns the cost of the old ways. Domain briefly punished and subdued.",
+    1866:"The Shogunate's Second Chōshū Expedition collapses — Chōshū's Western-equipped mixed militia defeats the feudal army.",
+    1868:"Chōshū forces march alongside Satsuma in the Boshin War. The domain's military revolution proves decisive."
+  },
+  tokugawa:{
+    1858:"Ii Naosuke signs the Ansei Treaties with 5 Western powers without Imperial sanction — a constitutional breach that permanently undermines Shogunate legitimacy.",
+    1860:"Ii Naosuke is assassinated at Sakuradamon gate by Mito and Satsuma loyalists. The Shogunate's iron will is broken.",
+    1866:"The Second Chōshū Expedition fails. Shogun Iemochi dies. Yoshinobu becomes the 15th and final Shogun.",
+    1867:"Yoshinobu formally returns power to Emperor Meiji in November — a remarkable act of political genius that ultimately fails.",
+    1868:"Battle of Toba-Fushimi opens the Boshin War. Edo Castle surrenders in May after negotiations between Katsu Kaishū and Saigō Takamori."
+  },
+  tosa:{
+    1867:"Sakamoto Ryōma presents his Eight-Point Plan and brokers the Taisei Hōkan. He is assassinated at the Ōmiya Inn, Kyoto, in December 1867."
+  },
+  aizu:{
+    1863:"Aizu troops arrive in Kyoto as the Shogunate's military police, beginning their fateful role as defenders of the old order.",
+    1864:"Aizu samurai and the Shinsengumi crush Chōshū loyalists at the Ikeda-ya Inn — earning the undying hatred of both clans.",
+    1868:"The Siege of Aizu-Wakamatsu: 30 days of bitter fighting. The Byakkotai (White Tiger Corps) commit suicide on a hillside. The castle falls November 6."
+  },
+  sendai:{
+    1868:"Sendai becomes the nucleus of the Ōuetsu Reppan Dōmei — the Alliance of Northern Domains — making a last stand against the Imperial government."
+  },
+  kyoto:{
+    1863:"The Emperor formally orders the expulsion of all foreigners — a decree the Shogunate cannot implement.",
+    1864:"Chōshū forces attack the Imperial Palace gates in the Kinmon Incident. Parts of Kyoto burn.",
+    1867:"Emperor Kōmei dies in January. Emperor Meiji, aged 14, ascends the Chrysanthemum Throne.",
+    1868:"In January, Emperor Meiji announces the restoration of direct Imperial rule from the Kyoto Imperial Palace."
+  },
+  hizen:{
+    1853:"Hizen's reverberatory furnace begins casting iron cannon — Western military technology adopted before Perry's arrival.",
+    1868:"Hizen finally commits to the Imperial side as the outcome becomes clear. Its industrial assets prove invaluable to the new Meiji government."
+  },
+  kaga:{
+    1866:"Kaga quietly declines the Shogunate's request for troops for the failed Chōshū expedition — the writing on the wall.",
+    1868:"Kaga sends token forces to the Imperial side only when the outcome is certain — a survival strategy that succeeds."
+  },
+  ezo:{
+    1868:"Shogunate naval commander Enomoto Takeaki leads a last holdout in Ezo, establishing the short-lived 'Republic of Ezo' — possibly Japan's first elective government. It falls May 1869."
+  }
+};
+
+// ═══════════════════════════════════════════════════════════════
+// CLAN DATA — ALL DOMAINS
+// ═══════════════════════════════════════════════════════════════
+const C = {
+  satsuma:{nameJP:'薩摩藩',nameEN:'Satsuma Domain',stance:'imperial',sl:'Pro-Imperial · Sonnō Jōi',
+    ov:`The Satsuma Domain, ruled by the Shimazu clan across southern Kyushu and the Ryukyu Kingdom, was one of the most powerful han in Japan. As "outside lords" (tozama daimyō) whose ancestors had opposed Tokugawa Ieyasu at Sekigahara, Satsuma harbored deep resentment toward the Shogunate and maintained a semi-independent military culture.`,
+    cu:`Satsuma warriors were renowned for fierce martial spirit — the tradition of samurai tilling their own fields created an unusually large warrior class. Their dialect was deliberately made unintelligible to outsiders. Secret trade with the Ryukyu Kingdom gave them access to foreign goods that circumvented Shogunate restrictions.`,
+    po:`After the British bombardment of Kagoshima in 1863, Satsuma rapidly reversed course. Realizing expelling foreigners was impossible, they began aggressively acquiring Western weapons and naval technology through Ryukyu trade networks and direct relationships with British merchants and military advisors.`,
+    st:`Satsuma's leaders — Ōkubo Toshimichi and Saigō Takamori — became leading advocates of overthrowing the Shogunate. They formed the pivotal Satchō Alliance with Chōshū in 1866, the military coalition that directly led to the Meiji Restoration.`,
+    fi:[{n:'Saigō Takamori',r:'Military commander, later symbol of samurai resistance'},{n:'Ōkubo Toshimichi',r:'Political architect of the Meiji state'},{n:'Shimazu Hisamitsu',r:'De facto domain leader, power behind the throne'}],
+    fa:`Satsuma troops spearheaded Imperial forces in the Boshin War. Disillusionment with the new order led to the Satsuma Rebellion of 1877 — the last great samurai uprising — led by Saigō against the very government he helped create.`,
+    crest:`<circle cx="50" cy="50" r="38" fill="none" stroke="#c9922a" stroke-width="1.5"/><circle cx="50" cy="50" r="29" fill="none" stroke="#c9922a" stroke-width=".9"/><text x="50" y="59" text-anchor="middle" fill="#c9922a" font-size="25" font-family="serif">丸</text>${[0,60,120,180,240,300].map(a=>`<line x1="${(50+29*Math.sin(a*Math.PI/180)).toFixed(1)}" y1="${(50-29*Math.cos(a*Math.PI/180)).toFixed(1)}" x2="${(50+38*Math.sin(a*Math.PI/180)).toFixed(1)}" y2="${(50-38*Math.cos(a*Math.PI/180)).toFixed(1)}" stroke="#c9922a" stroke-width="1.5"/>`).join('')}`},
+
+  choshu:{nameJP:'長州藩',nameEN:'Chōshū Domain',stance:'imperial',sl:'Pro-Imperial · Radical Jōi',
+    ov:`Chōshū Domain, occupying the western tip of Honshū (modern Yamaguchi Prefecture), was the most radical anti-Shogunate force in Bakumatsu Japan. Ruled by the Mōri clan, Chōshū controlled the strategic Shimonoseki Strait and became the ideological heart of the sonnō jōi movement.`,
+    cu:`Chōshū's warrior class was shaped by scholar Yoshida Shōin, whose Shōka Sonjuku academy in Hagi produced the founders of modern Japan — Itō Hirobumi, Yamagata Aritomo, Katsura Kogorō. Chōshū formed the Kiheitai, peasant militia units fighting alongside samurai — a radical break from feudal tradition.`,
+    po:`Initially the most extreme isolationists: in 1863, Chōshū guns bombarded foreign vessels at Shimonoseki. The retaliatory bombardment by a combined Western fleet in 1864 was catastrophic. Like Satsuma, the humiliation rapidly converted them to enthusiastic modernizers who secretly purchased Western rifles and warships.`,
+    st:`The Satchō Alliance of 1866 united Chōshū and Satsuma against the Shogunate. After defeating the Shogunate's punitive expedition, their confidence soared. Their reformed mixed-class rifle units proved decisive in the Boshin War.`,
+    fi:[{n:'Kido Takayoshi',r:'Political leader, key Meiji statesman'},{n:'Itō Hirobumi',r:"Japan's first Prime Minister"},{n:'Yamagata Aritomo',r:'Founder of the modern Japanese army'},{n:'Yoshida Shōin',r:'Philosopher-teacher (executed 1859)'}],
+    fa:`Chōshū dominated the early Meiji government alongside Satsuma. The domain's samurai class, transformed into professional soldiers, became the officer corps of the Imperial Japanese Army.`,
+    crest:`<circle cx="50" cy="50" r="38" fill="none" stroke="#c9922a" stroke-width="1.5"/><polygon points="50,14 62,38 88,38 68,56 76,80 50,64 24,80 32,56 12,38 38,38" fill="none" stroke="#c9922a" stroke-width="1.5"/>`},
+
+  tosa:{nameJP:'土佐藩',nameEN:'Tosa Domain',stance:'imperial',sl:'Pro-Imperial · Moderate Broker',
+    ov:`Tosa Domain (modern Kōchi Prefecture) occupied most of Shikoku island. Ruled by the Yamauchi clan, Tosa had a unique internal tension between upper samurai (jōshi) and lower samurai (gōshi) that produced some of the era's most creative political thinkers, including the visionary Sakamoto Ryōma.`,
+    cu:`Tosa's seafaring tradition gave its people significant contact with foreign ships and an outward-looking character. The gōshi class — lower samurai who were also part-time farmers — produced figures of extraordinary political imagination. Ryōma embodied a pragmatic, non-ideological approach to Japan's transformation that transcended clan loyalties.`,
+    po:`Tosa advocated a gradualist path: Sakamoto Ryōma proposed "Taisei Hōkan" — a peaceful transfer of power where Yoshinobu would voluntarily return authority to the Emperor. This plan was accepted in November 1867 but overtaken by events when Satsuma and Chōshū pushed for a military solution.`,
+    st:`Tosa positioned itself as a moderate broker between the Shogunate and radical imperials. After Ryōma's assassination in December 1867, Tosa's moderate faction lost influence to the military firebrands.`,
+    fi:[{n:'Sakamoto Ryōma',r:'Visionary rebel and political broker (assassinated 1867)'},{n:'Nakaoka Shintarō',r:'Imperial loyalist, killed alongside Ryōma'},{n:'Itagaki Taisuke',r:"Founder of Japan's first political party"}],
+    fa:`Tosa forces fought on the Imperial side in the Boshin War. Itagaki Taisuke later founded the Jiyūtō (Liberal Party) and led the Freedom and People's Rights Movement — the first major democratic movement in Japanese history.`,
+    crest:`<circle cx="50" cy="50" r="38" fill="none" stroke="#c9922a" stroke-width="1.5"/><circle cx="50" cy="50" r="20" fill="none" stroke="#c9922a" stroke-width="1.2"/><circle cx="50" cy="50" r="6" fill="rgba(201,146,42,.6)"/>${[0,45,90,135,180,225,270,315].map(a=>`<line x1="${(50+20*Math.sin(a*Math.PI/180)).toFixed(1)}" y1="${(50-20*Math.cos(a*Math.PI/180)).toFixed(1)}" x2="${(50+38*Math.sin(a*Math.PI/180)).toFixed(1)}" y2="${(50-38*Math.cos(a*Math.PI/180)).toFixed(1)}" stroke="#c9922a" stroke-width="1"/>`).join('')}`},
+
+  hizen:{nameJP:'肥前藩',nameEN:'Hizen Domain (Saga)',stance:'neutral',sl:'Neutral · Industrial Modernizer',
+    ov:`Hizen Domain (modern Saga Prefecture) was unique in its state-directed industrialization. Under the Nabeshima clan, Hizen established Japan's first reverberatory furnace (1850) for casting iron cannon, a glass factory, and the first domestically-manufactured steam engine — all before Perry's arrival. Adjacent to Nagasaki, it had unparalleled access to Western knowledge.`,
+    cu:`The Hizen tradition of Arita porcelain had long given the domain contact with Dutch traders at Nagasaki. This centuries-old relationship with the only permitted Western trading presence gave Hizen artisans and administrators a practical, technical fascination with foreign technology rather than ideological hostility toward it.`,
+    po:`Hizen's position adjacent to Nagasaki shaped everything. Domain leadership pursued careful selective adoption: acquire Western military and industrial technology while preserving Japanese social structures. They sent students to study Dutch technical manuals methodically.`,
+    st:`Hizen remained cautiously neutral in the Shogunate-Imperial conflict for as long as possible, calculating that their technological assets would make them valuable to whoever won. They ultimately supported the Imperial cause but were not among the firebrands.`,
+    fi:[{n:'Nabeshima Naomasa',r:'Progressive domain lord and industrialist'},{n:'Ōkuma Shigenobu',r:'Future Prime Minister; founder of Waseda University'}],
+    fa:`Hizen's industrial infrastructure became crucial to Meiji modernization. The domain's tradition of sending students abroad continued after 1868, providing the Meiji state with many of its early engineers and technocrats.`,
+    crest:`<circle cx="50" cy="50" r="38" fill="none" stroke="#c9922a" stroke-width="1.5"/><rect x="30" y="30" width="40" height="40" fill="none" stroke="#c9922a" stroke-width="1.5" transform="rotate(45 50 50)"/><circle cx="50" cy="50" r="9" fill="none" stroke="#c9922a" stroke-width="1.2"/>`},
+
+  tokugawa:{nameJP:'江戸幕府',nameEN:'Tokugawa Shogunate · Edo',stance:'shogunate',sl:'Shogunate · Declining Authority',
+    ov:`The Tokugawa Shogunate had governed Japan since 1603, imposing the sakoku ("closed country") policy. The arrival of Perry's fleet in 1853 exposed profound weaknesses in its military and political authority — a legitimacy crisis from which it never recovered. Edo (modern Tokyo) was already one of the world's largest cities, with over one million inhabitants.`,
+    cu:`Edo embodied chōnin (merchant-townspeople) culture — kabuki theater, ukiyo-e woodblock prints, popular fiction, and the refined pleasure districts of the Yoshiwara. The samurai bureaucracy had become highly literate and commercially sophisticated but deeply indebted to merchant lenders.`,
+    po:`The Shogunate's response to Western pressure was fatally contradictory. Under rōjū Abe Masahiro, they signed the Convention of Kanagawa (1854) and Harris Treaty (1858) without Imperial sanction — a constitutional breach that permanently undermined their legitimacy.`,
+    st:`The Shogunate's final years were marked by internal fracture between reformers and hardline isolationists. Shogun Yoshinobu, intelligent and reform-minded, found himself politically paralyzed. His voluntary abdication in November 1867 was an attempt to preserve some role for the Tokugawa house — it ultimately failed.`,
+    fi:[{n:'Tokugawa Yoshinobu',r:'Last Shogun; abdicated November 1867'},{n:'Ii Naosuke',r:'Powerful rōjū; signed unequal treaties; assassinated 1860'},{n:'Katsu Kaishū',r:'Naval reformer; negotiated peaceful surrender of Edo'}],
+    fa:`After Toba-Fushimi, Yoshinobu surrendered Edo Castle in May 1868 — negotiations between Katsu Kaishū and Saigō Takamori spared the city from bombardment. The Shogunate was abolished; the Tokugawa family reduced to a minor noble house. Yoshinobu survived until 1913.`,
+    crest:`<circle cx="50" cy="50" r="38" fill="none" stroke="#c9922a" stroke-width="1.5"/><text x="50" y="60" text-anchor="middle" fill="#c9922a" font-size="30" font-family="serif">葵</text>`},
+
+  aizu:{nameJP:'会津藩',nameEN:'Aizu Domain',stance:'shogunate',sl:'Shogunate Loyalist · Tragic Defender',
+    ov:`Aizu Domain (western Fukushima Prefecture) was the most steadfastly loyal Shogunate supporter in the Boshin War — and suffered the most devastating consequences. The Matsudaira clan, a collateral Tokugawa branch bound by oath to defend the Shogun, made their defense of Aizu-Wakamatsu Castle the defining symbol of samurai loyalty and the old order's final stand.`,
+    cu:`The Aizu warrior code was embodied in the Nisshinkan domain school, where boys as young as six studied the arts of war and Confucian ethics. The legendary Byakkotai ("White Tiger Corps") — teenage samurai, many only 15–17 years old — committed mass suicide during the siege, believing the castle had fallen. The women of Aizu also took up arms in the castle's defense.`,
+    po:`Aizu's Matsudaira Katamori served as Kyoto Shoshidai — the Shogunate's military governor of Kyoto — bearing the brunt of combating sonnō jōi extremists throughout the 1860s. His forces and the Shinsengumi violently suppressed Imperial loyalists, earning Aizu the undying hatred of Satsuma and Chōshū.`,
+    st:`When the Shogun surrendered, Aizu refused to capitulate. The 1868 siege of Aizu-Wakamatsu — one month long, with the castle town burning — ended in defeat. The domain's population was forcibly relocated to the barren Tonami domain in the far north.`,
+    fi:[{n:'Matsudaira Katamori',r:'Domain lord; Kyoto Shoshidai; Shogunate loyalist'},{n:'Kondo Isami',r:'Commander of the Shinsengumi (executed 1868)'},{n:'Niijima Yae',r:'Female defender of Aizu Castle; later pioneer educator'}],
+    fa:`The fall of Aizu Castle on November 6, 1868 marked the effective end of the Boshin War's main phase. The domain was abolished; its samurai scattered. Bitter resentment between Aizu survivors and Chōshū/Satsuma reportedly persisted for generations.`,
+    crest:`<circle cx="50" cy="50" r="38" fill="none" stroke="#c9922a" stroke-width="1.5"/><rect x="20" y="20" width="60" height="60" fill="none" stroke="#c9922a" stroke-width="1.3"/><line x1="20" y1="20" x2="80" y2="80" stroke="#c9922a" stroke-width=".9" opacity=".5"/><line x1="80" y1="20" x2="20" y2="80" stroke="#c9922a" stroke-width=".9" opacity=".5"/>`},
+
+  sendai:{nameJP:'仙台藩',nameEN:'Sendai Domain',stance:'neutral',sl:'Neutral → Northern Alliance',
+    ov:`The Date clan's Sendai Domain was the largest domain in the Tōhoku (northeastern) region. When the Boshin War swept northward in 1868, Sendai became the nucleus of the Ōuetsu Reppan Dōmei — the "Alliance of Northern Domains" — a confederation of northeastern han that refused to accept the Imperial government's authority.`,
+    cu:`Sendai's Date clan legacy — descended from the legendary "One-Eyed Dragon" Date Masamune — gave the domain enormous pride. The culture combined sophisticated castle-town refinement (Sendai lacquerware, cuisine) with a fierce warrior tradition. Its distance from Kyoto and Edo fostered a spirit of regional independence.`,
+    po:`Sendai's leadership initially tried to mediate between the Shogunate and Imperial forces but found mediation impossible after the Imperial decree branding Yoshinobu an enemy. The domain joined the Northern Alliance as much from fear of Satsuma-Chōshū dominance as from genuine Shogunate loyalty.`,
+    st:`The Northern Alliance established a rival government and made a last stand at Hakodate in Ezo under Shogunate naval commander Enomoto Takeaki — this "Republic of Ezo" may have been Japan's first elective government. It fell in May 1869.`,
+    fi:[{n:'Date Yoshikuni',r:'Domain lord during the Boshin War'},{n:'Enomoto Takeaki',r:'Shogunate naval commander; founded the Ezo Republic (later pardoned)'}],
+    fa:`After the Northern Alliance's defeat, Sendai Domain was significantly reduced in territory and assessed heavy fines. Enomoto Takeaki — who held out longest — was pardoned and became a key Meiji government minister and diplomat.`,
+    crest:`<circle cx="50" cy="50" r="38" fill="none" stroke="#c9922a" stroke-width="1.5"/>${[0,45,90,135,180,225,270,315].map(a=>`<line x1="50" y1="50" x2="${(50+38*Math.sin(a*Math.PI/180)).toFixed(1)}" y2="${(50-38*Math.cos(a*Math.PI/180)).toFixed(1)}" stroke="#c9922a" stroke-width=".8" opacity=".5"/>`).join('')}<circle cx="50" cy="50" r="12" fill="none" stroke="#c9922a" stroke-width="1.4"/>`},
+
+  kaga:{nameJP:'加賀藩',nameEN:'Kaga Domain',stance:'neutral',sl:'Neutral · Wealthiest Outside Domain',
+    ov:`Kaga Domain — ruled by the Maeda clan from Kanazawa (modern Ishikawa Prefecture) — was the wealthiest non-Tokugawa domain in Japan, assessed at over one million koku of rice. So powerful were the Maeda that the Tokugawa had long viewed them with suspicion; the family deliberately avoided political ambition for two centuries as a survival strategy that ultimately succeeded.`,
+    cu:`Kanazawa was Japan's most culturally sophisticated provincial city. The Maeda lords were legendary patrons of Noh theater, tea ceremony, lacquerwork (Kanazawa lacquer), silk dyeing (Kaga Yūzen), and Kutani pottery. The city rivaled Kyoto in cultural refinement and preserves remarkable traditional arts to this day.`,
+    po:`Kaga carefully avoided entanglement in the Shogunate-Imperial conflict. With resources sufficient to intervene decisively, the Maeda leadership calculated that sitting out the conflict would allow them to negotiate from strength afterward. They were not wrong.`,
+    st:`Kaga's ultimate submission to the Imperial government was purely pragmatic. The domain dispatched token troops to the Boshin War on the Imperial side only when the outcome was already certain.`,
+    fi:[{n:'Maeda Yoshiyasu',r:'Domain lord during the Restoration period'}],
+    fa:`The Meiji abolition of domains (haihan chiken, 1871) stripped the Maeda of their power, but the family retained enormous private wealth. Kanazawa preserves today some of the finest surviving samurai architecture, crafts, and gardens in Japan.`,
+    crest:`<circle cx="50" cy="50" r="38" fill="none" stroke="#c9922a" stroke-width="1.5"/><circle cx="50" cy="50" r="26" fill="none" stroke="#c9922a" stroke-width="1"/><circle cx="50" cy="50" r="14" fill="none" stroke="#c9922a" stroke-width="1"/>${[0,30,60,90,120,150,180,210,240,270,300,330].map(a=>`<line x1="${(50+14*Math.sin(a*Math.PI/180)).toFixed(1)}" y1="${(50-14*Math.cos(a*Math.PI/180)).toFixed(1)}" x2="${(50+38*Math.sin(a*Math.PI/180)).toFixed(1)}" y2="${(50-38*Math.cos(a*Math.PI/180)).toFixed(1)}" stroke="#c9922a" stroke-width=".9"/>`).join('')}`},
+
+  kyoto:{nameJP:'京都・大坂',nameEN:'Imperial Capital — Kyoto & Osaka',stance:'imperial',sl:'Imperial Seat · Sacred Center',
+    ov:`Kyoto had been Japan's imperial capital for over a thousand years. The Bakumatsu crisis transformed it into the central prize of Japanese politics — every faction sought either to control the Emperor or to claim to act in his name. The city embodied a profound tension between ancient ceremonial power and the violent reality of modernization.`,
+    cu:`Kyoto was the center of aristocratic kuge culture, traditional Buddhism, and refined aesthetic life — ikebana, the tea ceremony, Nishijin silk weaving, Kiyomizuyaki ceramics, and the elaborate world of Gion geisha. The Imperial court's ancient protocol existed in a different universe from the violence erupting around it.`,
+    po:`The Imperial court was bitterly divided between those who wished to restore genuine Imperial rule and court nobles like Iwakura Tomomi who orchestrated, behind the scenes, the political maneuvers that placed the Emperor at the center of the new state. The Kinmon Incident of 1864 — when Chōshū forces attacked the Imperial Palace gates — physically burned parts of the old capital.`,
+    st:`Emperor Kōmei, who died in 1867, was ambivalent — he favored expelling foreigners but opposed overthrowing the Shogunate. His young successor, Emperor Meiji (then 15), became the symbol of the new Japan. In January 1868, the Emperor formally announced the restoration of Imperial rule from Kyoto.`,
+    fi:[{n:'Emperor Kōmei',r:'Emperor until 1867; conservative restorationist'},{n:'Emperor Meiji',r:'Symbol of the new Japan; ascended 1867, aged 15'},{n:'Iwakura Tomomi',r:'Court noble; principal architect of the Restoration'},{n:'Sanjō Sanetomi',r:'Loyalist noble; early Meiji government leader'}],
+    fa:`In 1869, Emperor Meiji moved his court to Edo — renamed Tōkyō ("Eastern Capital"). Kyoto remained culturally vital but was no longer the political center of Japan.`,
+    crest:`<circle cx="50" cy="50" r="38" fill="none" stroke="#c9922a" stroke-width="1.5"/>${[0,30,60,90,120,150,180,210,240,270,300,330].map(a=>`<line x1="${(50+14*Math.sin(a*Math.PI/180)).toFixed(1)}" y1="${(50-14*Math.cos(a*Math.PI/180)).toFixed(1)}" x2="${(50+38*Math.sin(a*Math.PI/180)).toFixed(1)}" y2="${(50-38*Math.cos(a*Math.PI/180)).toFixed(1)}" stroke="#c9922a" stroke-width=".8" opacity=".65"/>`).join('')}<circle cx="50" cy="50" r="10" fill="rgba(201,146,42,.12)" stroke="#c9922a" stroke-width="1.3"/><text x="50" y="54" text-anchor="middle" fill="#c9922a" font-size="8" font-family="serif">菊</text>`},
+
+  ezo:{nameJP:'蝦夷地',nameEN:'Ezo — Northern Frontier',stance:'frontier',sl:'Frontier · Final Holdout',
+    ov:`Ezo (modern Hokkaido) was a vast, sparsely populated frontier land at the edge of the Japanese world — home to the indigenous Ainu people and a handful of Shogunate outposts. In 1868, it became the last refuge of the Shogunate's final loyalists, who established the short-lived Republic of Ezo under naval commander Enomoto Takeaki.`,
+    cu:`The Ainu people of Ezo had long maintained a distinct culture based on hunting, fishing, and trade — largely separate from Japanese feudal society. Shogunate influence was limited to southern coastal areas and the port of Hakodate. The island was seen by both sides as a strategic prize and a last frontier, simultaneously.`,
+    po:`The Shogunate had begun cautious development of Ezo in the 1850s, partly to forestall Russian expansion from the north. The opening of Hakodate as a treaty port in 1854 brought the first Western consulates to northern Japan, creating a peculiar cosmopolitan outpost at the edge of civilization.`,
+    st:`In December 1868, Enomoto Takeaki led the remnants of the Shogunate's Western-style navy to Hakodate and declared the Republic of Ezo — arguably Japan's first attempt at an elective republican government. The Republic elected Enomoto as its president. It fell to Imperial forces in May 1869 — the final act of the Boshin War.`,
+    fi:[{n:'Enomoto Takeaki',r:'Shogunate naval commander; President of the Ezo Republic (pardoned; later Meiji minister)'},{n:'Hijikata Toshizō',r:'Shinsengumi vice-commander; killed at Hakodate 1869'}],
+    fa:`The Meiji government absorbed Ezo and renamed it Hokkaido in 1869, establishing the Kaitakushi (Development Agency) to colonize it — a project that displaced the Ainu from their ancestral lands. Enomoto was pardoned and became one of the Meiji era's most versatile statesmen.`,
+    crest:`<circle cx="50" cy="50" r="38" fill="none" stroke="#c9922a" stroke-width="1.5"/><polygon points="50,16 56,38 78,38 61,52 67,74 50,61 33,74 39,52 22,38 44,38" fill="none" stroke="#c9922a" stroke-width="1.3" opacity=".7"/>`},
+};
+
+// ═══════════════════════════════════════════════════════════════
+// MAP RENDERING
+// ═══════════════════════════════════════════════════════════════
+const panelOpen = () => window.innerWidth > 860;
+const VW = Math.min(window.innerWidth - (panelOpen() ? 360 : 0), 660);
+const VH = Math.min(window.innerHeight - 120, 800);
+
+const svg = d3.select('#svg').attr('width', VW).attr('height', VH);
+
+const defs = svg.append('defs');
+const wp = defs.append('pattern').attr('id','sw').attr('width',28).attr('height',14).attr('patternUnits','userSpaceOnUse');
+wp.append('path').attr('class','sea-wave').attr('d','M0 7 Q7 2 14 7 Q21 12 28 7');
+svg.append('rect').attr('width',VW).attr('height',VH).attr('fill','#060e18');
+svg.append('rect').attr('width',VW).attr('height',VH).attr('fill','url(#sw)').attr('opacity',.85);
+
+const projection = d3.geoMercator()
+  .center([136.5, 35.4])
+  .scale(VW * 3.2)
+  .translate([VW * 0.47, VH * 0.50]);
+
+const pathGen = d3.geoPath().projection(projection);
+
+// ── ZOOM ──
+const zoomG = svg.append('g').attr('id','zoom-root');
+const mapG  = zoomG.append('g').attr('id','map');
+const meshG = zoomG.append('g').attr('id','mesh');
+const labelG= zoomG.append('g').attr('id','labels');
+const cityG = zoomG.append('g').attr('id','cities');
+
+const zoom = d3.zoom()
+  .scaleExtent([0.8, 12])
+  .on('zoom', (event) => {
+    zoomG.attr('transform', event.transform);
+  });
+
+svg.call(zoom);
+
+// Zoom buttons
+document.getElementById('zin').addEventListener('click', () => {
+  svg.transition().duration(300).call(zoom.scaleBy, 1.5);
+});
+document.getElementById('zout').addEventListener('click', () => {
+  svg.transition().duration(300).call(zoom.scaleBy, 0.67);
+});
+document.getElementById('zreset').addEventListener('click', () => {
+  svg.transition().duration(500).call(zoom.transform, d3.zoomIdentity);
+});
+
+// ── CITIES ──
+const CITIES = [
+  { n:'江戸 Edo',         lng:139.691, lat:35.683, r:2.8 },
+  { n:'京都 Kyōto',       lng:135.768, lat:35.012, r:2.0 },
+  { n:'大坂 Ōsaka',       lng:135.502, lat:34.693, r:1.8 },
+  { n:'長崎 Nagasaki',    lng:129.874, lat:32.745, r:1.8 },
+  { n:'鹿児島 Kagoshima', lng:130.558, lat:31.596, r:1.7 },
+  { n:'下関 Shimonoseki', lng:130.941, lat:33.953, r:1.4 },
+  { n:'萩 Hagi',          lng:131.399, lat:34.408, r:1.4 },
+  { n:'金沢 Kanazawa',    lng:136.656, lat:36.561, r:1.6 },
+  { n:'仙台 Sendai',      lng:140.869, lat:38.269, r:1.7 },
+  { n:'会津若松 Aizu',    lng:139.929, lat:37.495, r:1.4 },
+  { n:'水戸 Mito',        lng:140.471, lat:36.366, r:1.4 },
+  { n:'高知 Kōchi',       lng:133.531, lat:33.560, r:1.5 },
+  { n:'佐賀 Saga',        lng:130.299, lat:33.249, r:1.3 },
+  { n:'函館 Hakodate',    lng:140.728, lat:41.769, r:1.4 },
+];
+
+function addCities() {
+  CITIES.forEach(c => {
+    const [cx, cy] = projection([c.lng, c.lat]);
+    cityG.append('circle').attr('class','city-dot').attr('cx',cx).attr('cy',cy).attr('r',c.r);
+    cityG.append('text').attr('class','city-lbl').attr('x',cx+c.r+2).attr('y',cy+3).text(c.n);
+  });
+}
+
+function addCompass() {
+  const g = svg.append('g').attr('transform',`translate(${VW-32},${VH-80})`).attr('opacity',.5);
+  g.append('line').attr('x1',0).attr('y1',-16).attr('x2',0).attr('y2',16).attr('stroke','rgba(201,146,42,.7)').attr('stroke-width','1');
+  g.append('line').attr('x1',-16).attr('y1',0).attr('x2',16).attr('y2',0).attr('stroke','rgba(201,146,42,.7)').attr('stroke-width','1');
+  g.append('polygon').attr('points','0,-16 -3,-7 3,-7').attr('fill','rgba(201,146,42,.8)');
+  g.append('text').attr('x',-2.5).attr('y',-18).attr('fill','rgba(201,146,42,.8)').attr('font-size','7px').attr('font-family','Crimson Pro,serif').text('N');
+}
+
+// ── RENDER MAP ──
+let curYear = 1853;
+
+function renderMap(topo) {
+  document.getElementById('loading').style.display = 'none';
+  const key  = Object.keys(topo.objects)[0];
+  const feat = topojson.feature(topo, topo.objects[key]);
+
+  const byDomain = {};
+  feat.features.forEach(f => {
+    const id     = f.properties && f.properties.id;
+    const domain = PREF_TO_DOMAIN[id] || 'tokugawa';
+    if (!byDomain[domain]) byDomain[domain] = [];
+    byDomain[domain].push(f);
+  });
+
+  Object.entries(byDomain).forEach(([domain, features]) => {
+    const style  = DOMAIN_STYLE[domain] || { label:'', clan:null };
+    const clanId = style.clan;
+    const fill   = getDomainFill(domain, curYear);
+
+    features.forEach(f => {
+      mapG.append('path')
+        .datum(f)
+        .attr('class', 'domain-path')
+        .attr('data-domain', domain)
+        .attr('d', pathGen)
+        .attr('fill', fill)
+        .attr('stroke', 'rgba(201,146,42,.3)')
+        .attr('stroke-width', '.5')
+        .on('click', function() {
+          if (clanId && C[clanId]) openPanel(clanId, this);
+        })
+        .on('mousemove', function(event) {
+          if (!clanId || !C[clanId]) return;
+          tip.textContent = style.label;
+          tip.style.left  = (event.clientX + 13) + 'px';
+          tip.style.top   = (event.clientY - 10) + 'px';
+          tip.classList.add('on');
+        })
+        .on('mouseleave', () => tip.classList.remove('on'));
+    });
+  });
+
+  meshG.append('path')
+    .datum(topojson.mesh(topo, topo.objects[key], (a, b) => a !== b))
+    .attr('fill', 'none')
+    .attr('stroke', 'rgba(201,146,42,.15)')
+    .attr('stroke-width', '.3')
+    .attr('d', pathGen);
+
+  addCities();
+  addCompass();
+}
+
+// Update map colours when year changes
+function updateMapColours(year) {
+  d3.selectAll('.domain-path').each(function() {
+    const domain = d3.select(this).attr('data-domain');
+    if (!domain) return;
+    const isActive = d3.select(this).classed('active');
+    if (!isActive) {
+      const fill = getDomainFill(domain, year);
+      d3.select(this)
+        .transition().duration(600)
+        .attr('fill', fill);
+    }
+  });
+}
+
+function showError(e) {
+  document.getElementById('loading').innerHTML =
+    `<p style="color:rgba(232,195,106,.7);font-size:.8rem;padding:20px;text-align:center">
+      Could not load map data.<br>This page requires an internet connection.<br>
+      <small style="opacity:.5">${e}</small></p>`;
+}
+
+fetch('https://raw.githubusercontent.com/dataofjapan/land/master/japan.topojson')
+  .then(r => { if (!r.ok) throw new Error(r.status); return r.json(); })
+  .then(renderMap)
+  .catch(() =>
+    fetch('https://cdn.jsdelivr.net/gh/dataofjapan/land/japan.topojson')
+      .then(r => r.json()).then(renderMap)
+      .catch(err => showError(err))
+  );
+
+// ═══════════════════════════════════════════════════════════════
+// PANEL
+// ═══════════════════════════════════════════════════════════════
+const panel = document.getElementById('panel');
+const tip   = document.getElementById('tip');
+let activeEl = null, activeClan = null;
+
+function openPanel(id, el) {
+  const d = C[id]; if (!d) return;
+  if (activeEl) activeEl.classList.remove('active');
+  el.classList.add('active');
+  activeEl = el; activeClan = id;
+
+  document.getElementById('crest-svg').innerHTML = d.crest;
+  document.getElementById('pcjp').textContent = d.nameJP;
+  document.getElementById('pcen').textContent = d.nameEN;
+  document.getElementById('p-ov').textContent = d.ov;
+  document.getElementById('p-cu').textContent = d.cu;
+  document.getElementById('p-po').textContent = d.po;
+  document.getElementById('p-st').textContent = d.st;
+  document.getElementById('p-fa').textContent = d.fa;
+  const sb = document.getElementById('p-sb');
+  sb.textContent = d.sl;
+  sb.className = 'sb s' + d.stance[0];
+  document.getElementById('p-fi').innerHTML =
+    (d.fi||[]).map(f=>`<div class="kf"><div class="kn">${f.n}</div><div class="kr">${f.r}</div></div>`).join('');
+  updateNote(id, curYear);
+  panel.classList.add('open');
+  panel.scrollTop = 0;
+}
+
+function updateNote(id, yr) {
+  const el = document.getElementById('pynote');
+  const notes = YN[id] || {};
+  const ys = Object.keys(notes).map(Number).filter(y => y <= yr).sort((a,b) => b-a);
+  if (ys.length) { el.textContent = `${ys[0]}: ${notes[ys[0]]}`; el.classList.add('on'); }
+  else el.classList.remove('on');
+}
+
+document.getElementById('pcl').addEventListener('click', () => {
+  panel.classList.remove('open');
+  if (activeEl) { activeEl.classList.remove('active'); activeEl=null; activeClan=null; }
+});
+
+// ═══════════════════════════════════════════════════════════════
+// TIMELINE
+// ═══════════════════════════════════════════════════════════════
+const slider = document.getElementById('slider');
+const evLbl  = document.getElementById('tl-event');
+const hdrYear = document.getElementById('hdr-year');
+const KEY_YRS = new Set([1853,1858,1860,1863,1864,1866,1867,1868]);
+
+slider.addEventListener('input', () => {
+  curYear = +slider.value;
+  hdrYear.textContent = curYear;
+  evLbl.textContent = TL[curYear] || '';
+  if (activeClan) updateNote(activeClan, curYear);
+  updateMapColours(curYear);
+  if (KEY_YRS.has(curYear)) flashBorders();
+});
+
+function flashBorders() {
+  d3.selectAll('.domain-path')
+    .transition().duration(180).attr('stroke','rgba(232,195,106,.7)').attr('stroke-width','1')
+    .transition().duration(700).attr('stroke','rgba(201,146,42,.3)').attr('stroke-width','.5');
+}
+
+let playing = false, playTimer = null;
+const playBtn = document.getElementById('play-btn');
+playBtn.addEventListener('click', () => {
+  if (playing) {
+    clearInterval(playTimer); playing = false; playBtn.textContent = '▶ Play';
+  } else {
+    if (+slider.value >= 1868) slider.value = 1853;
+    playing = true; playBtn.textContent = '⏸ Pause';
+    playTimer = setInterval(() => {
+      const n = +slider.value + 1;
+      if (n > 1868) { clearInterval(playTimer); playing = false; playBtn.textContent = '▶ Play'; return; }
+      slider.value = n;
+      slider.dispatchEvent(new Event('input'));
+    }, 1500);
+  }
+});
+</script>
+</body>
+</html>
